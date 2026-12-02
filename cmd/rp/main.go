@@ -26,7 +26,7 @@ func main() {
 	secret, err := oidc.Env("CLIENT_SECRET")
 	must(err)
 
-	srv, err := rp.New(issuer, secret)
+	srv, err := rp.New(issuer, secret, redirect)
 	must(err)
 	addr := fmt.Sprintf("%s:%d", rp.Host, rp.Port)
 	ln, err := net.Listen("tcp", addr)

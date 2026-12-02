@@ -20,9 +20,9 @@ func main() {
 	redirect, err := oidc.Env("REDIRECT_URI")
 	must(err)
 
-	srv, err := op.New(user, password, secret, redirect)
+	srv, err := op.New(op.Issuer, user, password, secret, redirect)
 	must(err)
-	log.Printf("op: issuer %s", op.Issuer)
+	log.Printf("op: issuer %s", srv.Issuer)
 	log.Printf("op: client_id %s", op.ClientID)
 	log.Printf("op: signing key is in memory only")
 	addr := fmt.Sprintf("%s:%d", op.Host, op.Port)

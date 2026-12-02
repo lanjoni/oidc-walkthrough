@@ -52,6 +52,8 @@ type record struct {
 type Server struct {
 	Issuer       string
 	ClientSecret string
+	RedirectURI  string
+	Now          func() time.Time
 
 	mu                   sync.Mutex
 	records              map[string]*record
@@ -64,10 +66,15 @@ type Server struct {
 	client *http.Client
 }
 
-func New(issuer, clientSecret string) (*Server, error) {
+func New(issuer, clientSecret, redirectURI string) (*Server, error) {
+	if redirectURI == "" {
+		redirectURI = RedirectURI
+	}
 	s := &Server{
 		Issuer:       issuer,
 		ClientSecret: clientSecret,
+		RedirectURI:  redirectURI,
+		Now:          time.Now,
 		records:      map[string]*record{},
 		client: &http.Client{
 			Timeout: 5 * time.Second,
@@ -80,6 +87,13 @@ func New(issuer, clientSecret string) (*Server, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+func (s *Server) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
 }
 
 func (s *Server) Handler() http.Handler {
@@ -201,7 +215,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	q := url.Values{
 		"response_type":         {"code"},
 		"client_id":             {ClientID},
-		"redirect_uri":          {RedirectURI},
+		"redirect_uri":          {s.RedirectURI},
 		"scope":                 {"openid profile email"},
 		"state":                 {state},
 		"nonce":                 {nonce},
@@ -325,7 +339,7 @@ func (s *Server) token(code, verifier string) (map[string]any, error) {
 	body := url.Values{
 		"grant_type":    {"authorization_code"},
 		"code":          {code},
-		"redirect_uri":  {RedirectURI},
+		"redirect_uri":  {s.RedirectURI},
 		"client_id":     {ClientID},
 		"code_verifier": {verifier},
 	}.Encode()
@@ -376,7 +390,7 @@ func (s *Server) idToken(token, accessToken string, rec *record) (map[string]any
 	if err != nil {
 		return nil, "", err
 	}
-	if _, err := oidc.CheckIDTokenClaims(claims, rec.Issuer, ClientID, rec.Nonce, time.Now().Unix(), 60); err != nil {
+	if _, err := oidc.CheckIDTokenClaims(claims, rec.Issuer, ClientID, rec.Nonce, s.now().Unix(), 60); err != nil {
 		return nil, "", err
 	}
 	if err := oidc.CheckAtHash(claims, accessToken); err != nil {

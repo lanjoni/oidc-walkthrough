@@ -28,7 +28,7 @@ Words in RFC 2119 (`MUST`, `SHOULD`, `MAY`) mean the requirement level of the ci
 
 Example hostnames (`op.example`, `rp.example`) and example parameter values are illustrations. They are not credentials. Entropy requirements in the chapters override the short example strings.
 
-`internal/oidc` holds the S256 challenge (RFC 7636 appendix B), `at_hash`, the JOSE header rules, and the claim comparisons. Signature verification is next to them in `jwt.go`. Run `go test ./internal/oidc` for the vectors.
+`internal/oidc` holds the S256 challenge (RFC 7636 appendix B), `at_hash`, the JOSE header rules, and the claim comparisons. Signature verification is next to them in `jwt.go`.
 
 ## The four roles
 
@@ -117,7 +117,24 @@ export REDIRECT_URI=http://127.0.0.1:8081/callback
 
 Terminal A: `go run ./cmd/op`. Terminal B: `go run ./cmd/rp`. Open `http://127.0.0.1:8081/login`, sign in as `jane` with `TOY_PASSWORD`, and allow the consent screen. The RP page shows `sub` `248289761001` after it has checked the ID token and called UserInfo. Each process logs the hop (`op: issued code`, `op: token ok`, `rp: accepted`).
 
-`go run ./cmd/e2e` starts both, generates a password and a client secret for that run, and performs one login. A wrong `code_verifier` is rejected with `invalid_grant` before the RP redeems the code. A tampered signature is rejected by the same verifier the RP uses. `go test ./...` and `go vet ./...` cover the PKCE / `at_hash` / claims vectors.
+`go run ./cmd/e2e` starts both on the fixed localhost ports, generates a password and a client secret for that run, and performs one login. A wrong `code_verifier` is rejected with `invalid_grant` before the RP redeems the code. A tampered signature is rejected by the same verifier the RP uses. Prefer `go test` for the same coverage without binding `:8080` / `:8081`.
+
+## Tests
+
+Standard-library only (`testing`, `net/http/httptest`). No third-party test deps.
+
+```bash
+go vet ./...
+go test ./...
+go test -race ./...
+```
+
+| Package | What it covers |
+| --- | --- |
+| `internal/oidc` | PKCE / `at_hash` vectors; JWT sign/verify round trip; tampered payload/signature; wrong key; `alg` none / unexpected; ID token claim rejects (`iss`, `aud`, missing `aud`, `exp`, future `iat`, `nonce`, `at_hash`) |
+| `internal/op` | Discovery fields; `/authorize` rejects; `/token` rejects (secret, verifier, reuse, expiry, `redirect_uri`, other client); JWKS publishes the signing key; `/userinfo` auth + `sub` |
+| `internal/rp` | Callback rejects missing/wrong `state`; ID token check failures; UserInfo `sub` mismatch discarded |
+| `internal/e2e` | Full authorization-code + PKCE login over `httptest` (same path as `cmd/e2e`) |
 
 Not in the toy: dynamic client registration, refresh tokens, logout, session management, request objects, encrypted ID tokens, pairwise subjects, implicit, hybrid, or a user directory. Chapter 11 is the same protocol pointed at an OP you run yourself.
 

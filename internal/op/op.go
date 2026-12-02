@@ -44,10 +44,12 @@ const (
 )
 
 type Server struct {
+	Issuer       string
 	User         string
 	Password     string
 	ClientSecret string
 	RedirectURI  string
+	Now          func() time.Time
 
 	key *rsa.PrivateKey
 	kid string
@@ -102,16 +104,21 @@ type accessRec struct {
 	Expires   time.Time
 }
 
-func New(user, password, clientSecret, redirectURI string) (*Server, error) {
+func New(issuer, user, password, clientSecret, redirectURI string) (*Server, error) {
+	if issuer == "" {
+		issuer = Issuer
+	}
 	key, kid, jwk, err := oidc.NewRSA()
 	if err != nil {
 		return nil, err
 	}
 	return &Server{
+		Issuer:       issuer,
 		User:         user,
 		Password:     password,
 		ClientSecret: clientSecret,
 		RedirectURI:  redirectURI,
+		Now:          time.Now,
 		key:          key,
 		kid:          kid,
 		jwk:          jwk,
@@ -121,6 +128,13 @@ func New(user, password, clientSecret, redirectURI string) (*Server, error) {
 		codes:        map[string]*codeRec{},
 		access:       map[string]*accessRec{},
 	}, nil
+}
+
+func (s *Server) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
 }
 
 func (s *Server) Handler() http.Handler {
@@ -141,11 +155,11 @@ func (s *Server) discovery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	doc := map[string]any{
-		"issuer":                                Issuer,
-		"authorization_endpoint":                Issuer + "/authorize",
-		"token_endpoint":                        Issuer + "/token",
-		"userinfo_endpoint":                     Issuer + "/userinfo",
-		"jwks_uri":                              Issuer + "/jwks",
+		"issuer":                                s.Issuer,
+		"authorization_endpoint":                s.Issuer + "/authorize",
+		"token_endpoint":                        s.Issuer + "/token",
+		"userinfo_endpoint":                     s.Issuer + "/userinfo",
+		"jwks_uri":                              s.Issuer + "/jwks",
 		"response_types_supported":              []string{"code"},
 		"grant_types_supported":                 []string{"authorization_code"},
 		"subject_types_supported":               []string{"public"},
@@ -236,7 +250,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		CodeChallengeMethod: "S256",
 		Prompt:              promptVals,
 		MaxAge:              maxAge,
-		Expires:             time.Now().Add(TxTTL),
+		Expires:             s.now().Add(TxTTL),
 	}
 	s.mu.Unlock()
 	s.continueAuth(w, r, txID)
@@ -263,7 +277,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.loginForm(w, r, txID, true)
 		return
 	}
-	now := time.Now().Unix()
+	now := s.now().Unix()
 	cookies := httpx.Cookies(r)
 	if old := cookies["op_session"]; old != "" {
 		s.mu.Lock()
@@ -320,7 +334,7 @@ func (s *Server) continueAuth(w http.ResponseWriter, r *http.Request, txID strin
 	sess := s.sessions[cookies["op_session"]]
 	s.mu.Unlock()
 
-	now := time.Now().Unix()
+	now := s.now().Unix()
 	needsLogin := sess == nil || contains(t.Prompt, "login")
 	if sess != nil && t.MaxAge != nil {
 		age := now - sess.AuthTime
@@ -365,7 +379,7 @@ func (s *Server) issueCode(w http.ResponseWriter, txID string) {
 		AuthTime:            t.AuthTime,
 		CodeChallenge:       t.CodeChallenge,
 		CodeChallengeMethod: t.CodeChallengeMethod,
-		Expires:             time.Now().Add(CodeTTL),
+		Expires:             s.now().Add(CodeTTL),
 	}
 	s.mu.Unlock()
 	loc := t.RedirectURI + "?" + url.Values{"code": {code}, "state": {t.State}}.Encode()
@@ -409,7 +423,7 @@ func (s *Server) redeem(w http.ResponseWriter, code, redirectURI, verifier strin
 		return
 	}
 	rec := s.codes[oidc.SHA256Hex(code)]
-	if rec == nil || time.Now().After(rec.Expires) {
+	if rec == nil || s.now().After(rec.Expires) {
 		oauthError(w, http.StatusBadRequest, "invalid_grant", false)
 		return
 	}
@@ -433,7 +447,7 @@ func (s *Server) redeem(w http.ResponseWriter, code, redirectURI, verifier strin
 	accessToken := oidc.RandomToken()
 	accessHash := oidc.SHA256Hex(accessToken)
 	rec.AccessHash = accessHash
-	now := time.Now()
+	now := s.now()
 	s.access[accessHash] = &accessRec{
 		Sub:      rec.Sub,
 		ClientID: rec.ClientID,
@@ -441,7 +455,7 @@ func (s *Server) redeem(w http.ResponseWriter, code, redirectURI, verifier strin
 		Expires:  now.Add(AccessTTL),
 	}
 	claims := map[string]any{
-		"iss":       Issuer,
+		"iss":       s.Issuer,
 		"sub":       rec.Sub,
 		"aud":       rec.ClientID,
 		"exp":       now.Add(IDTokenTTL).Unix(),
@@ -484,7 +498,7 @@ func (s *Server) userinfo(w http.ResponseWriter, r *http.Request) {
 		rec = s.access[oidc.SHA256Hex(token)]
 		s.mu.Unlock()
 	}
-	if rec == nil || time.Now().After(rec.Expires) {
+	if rec == nil || s.now().After(rec.Expires) {
 		desc := "The access token is missing or unknown"
 		if rec != nil {
 			desc = "The access token expired"
@@ -514,7 +528,7 @@ func (s *Server) liveTx(txID string) bool {
 	if !ok {
 		return false
 	}
-	if time.Now().After(t.Expires) {
+	if s.now().After(t.Expires) {
 		delete(s.tx, txID)
 		return false
 	}
@@ -568,7 +582,7 @@ func (s *Server) loginForm(w http.ResponseWriter, r *http.Request, txID string, 
 <button type="submit">Sign in</button>
 </form>
 </body></html>
-`, note, Issuer, httpx.EscapeHTML(txID), httpx.EscapeHTML(csrf))
+`, note, s.Issuer, httpx.EscapeHTML(txID), httpx.EscapeHTML(csrf))
 	httpx.Write(w, http.StatusOK, "text/html; charset=utf-8", []byte(body), nil)
 }
 
@@ -598,7 +612,7 @@ func (s *Server) consentForm(w http.ResponseWriter, r *http.Request, txID string
 <button name="decision" value="deny" type="submit">Deny</button>
 </form>
 </body></html>
-`, httpx.EscapeHTML(t.ClientID), httpx.EscapeHTML(host), Issuer, httpx.EscapeHTML(txID), httpx.EscapeHTML(csrf))
+`, httpx.EscapeHTML(t.ClientID), httpx.EscapeHTML(host), s.Issuer, httpx.EscapeHTML(txID), httpx.EscapeHTML(csrf))
 	httpx.Write(w, http.StatusOK, "text/html; charset=utf-8", []byte(body), nil)
 }
 
