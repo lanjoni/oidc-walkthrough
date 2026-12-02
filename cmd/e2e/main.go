@@ -162,7 +162,7 @@ func login(password, clientSecret string) error {
 	if err := waitUntil(rpURL+"/", j); err != nil {
 		return err
 	}
-	status, _, body, _, err := request(http.MethodGet, opURL+"/.well-known/openid-configuration", j, nil, nil)
+	_, _, body, _, err := request(http.MethodGet, opURL+"/.well-known/openid-configuration", j, nil, nil)
 	if err != nil {
 		return err
 	}

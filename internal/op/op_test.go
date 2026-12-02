@@ -137,7 +137,7 @@ func loginAndCode(t *testing.T, ts *httptest.Server, redirect, verifier string) 
 	t.Helper()
 	jar := map[string]string{}
 	challenge := oidc.S256CodeChallenge(verifier)
-	status, hdr, body := do(t, http.MethodGet, ts.URL+"/authorize?"+authorizeQuery(redirect, challenge, "S256", "openid profile email"), nil, "", jar)
+	status, _, body := do(t, http.MethodGet, ts.URL+"/authorize?"+authorizeQuery(redirect, challenge, "S256", "openid profile email"), nil, "", jar)
 	if status != 200 {
 		t.Fatalf("authorize %d %s", status, body)
 	}
@@ -164,7 +164,7 @@ func loginAndCode(t *testing.T, ts *httptest.Server, redirect, verifier string) 
 		"csrf":       {csrf},
 		"decision":   {"allow"},
 	}.Encode()
-	status, hdr, body = do(t, http.MethodPost, ts.URL+"/consent", http.Header{
+	status, hdr, body := do(t, http.MethodPost, ts.URL+"/consent", http.Header{
 		"Content-Type": {"application/x-www-form-urlencoded"},
 	}, posted, jar)
 	if status != 302 {
@@ -306,6 +306,18 @@ func TestAuthorizeRejects(t *testing.T) {
 			wantStatus: 302,
 			wantLocErr: "invalid_request",
 		},
+		{
+			name:       "request parameter",
+			query:      authorizeQuery(redirect, challenge, "S256", "openid") + "&request=eyJhbGciOiJub25lIn0.e30.",
+			wantStatus: 302,
+			wantLocErr: "request_not_supported",
+		},
+		{
+			name:       "request_uri parameter",
+			query:      authorizeQuery(redirect, challenge, "S256", "openid") + "&request_uri=https://evil.example/r",
+			wantStatus: 302,
+			wantLocErr: "request_uri_not_supported",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -344,6 +356,16 @@ func TestTokenRejects(t *testing.T) {
 		assertOAuthError(t, status, body, 401, "invalid_client")
 	})
 
+	t.Run("wrong client_id in basic", func(t *testing.T) {
+		code := loginAndCode(t, ts, redirect, verifier)
+		raw := url.QueryEscape("other-client") + ":" + url.QueryEscape(testSecret)
+		status, _, body := do(t, http.MethodPost, ts.URL+"/token", http.Header{
+			"Content-Type":  {"application/x-www-form-urlencoded"},
+			"Authorization": {"Basic " + base64.StdEncoding.EncodeToString([]byte(raw))},
+		}, tokenForm(code, redirect, verifier), nil)
+		assertOAuthError(t, status, body, 401, "invalid_client")
+	})
+
 	t.Run("wrong code_verifier", func(t *testing.T) {
 		code := loginAndCode(t, ts, redirect, verifier)
 		bad := strings.Repeat("c", 43)
@@ -364,8 +386,19 @@ func TestTokenRejects(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("first redeem %d %s", status, body)
 		}
+		var tok map[string]any
+		if err := json.Unmarshal(body, &tok); err != nil {
+			t.Fatal(err)
+		}
+		access, _ := tok["access_token"].(string)
 		status, _, body = do(t, http.MethodPost, ts.URL+"/token", hdr, tokenForm(code, redirect, verifier), nil)
 		assertOAuthError(t, status, body, 400, "invalid_grant")
+		status, _, body = do(t, http.MethodGet, ts.URL+"/userinfo", http.Header{
+			"Authorization": {"Bearer " + access},
+		}, "", nil)
+		if status != 401 {
+			t.Fatalf("access token after reuse: %d %s", status, body)
+		}
 	})
 
 	t.Run("expired code", func(t *testing.T) {

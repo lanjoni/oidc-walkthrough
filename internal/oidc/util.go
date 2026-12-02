@@ -23,11 +23,13 @@ func SHA256Hex(value string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// Eq reports whether left and right are equal. Digests are compared so a
+// length mismatch cannot short-circuit before a constant-time step — needed
+// for client_secret and password checks (docs/02, docs/04).
 func Eq(left, right string) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	return subtle.ConstantTimeCompare([]byte(left), []byte(right)) == 1
+	sumL := sha256.Sum256([]byte(left))
+	sumR := sha256.Sum256([]byte(right))
+	return subtle.ConstantTimeCompare(sumL[:], sumR[:]) == 1
 }
 
 func Env(name string) (string, error) {

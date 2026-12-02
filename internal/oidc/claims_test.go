@@ -97,7 +97,34 @@ func TestCheckIDTokenClaims(t *testing.T) {
 			mut:   func(c map[string]any) map[string]any { return c },
 			now:   now, nonce: "expected-other",
 		},
+		{
+			name:  "wrong azp",
+			check: "azp",
+			mut: func(c map[string]any) map[string]any {
+				c["azp"] = "other-client"
+				return c
+			},
+			now: now, nonce: nonce,
+		},
+		{
+			name:  "non-string azp",
+			check: "azp",
+			mut: func(c map[string]any) map[string]any {
+				c["azp"] = 1
+				return c
+			},
+			now: now, nonce: nonce,
+		},
 	}
+
+	t.Run("matching azp accepted", func(t *testing.T) {
+		c := copyMap(good)
+		c["azp"] = clientID
+		sub, err := CheckIDTokenClaims(c, issuer, clientID, nonce, now, skew)
+		if err != nil || sub != "248289761001" {
+			t.Fatalf("got %v %q", err, sub)
+		}
+	})
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := CheckIDTokenClaims(tt.mut(copyMap(good)), issuer, clientID, tt.nonce, tt.now, skew)

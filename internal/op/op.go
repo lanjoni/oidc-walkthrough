@@ -220,6 +220,14 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		fail("invalid_request", "state and nonce are required", nilIfEmpty(state))
 		return
 	}
+	if q.Has("request") {
+		fail("request_not_supported", "request parameter is not supported", &state)
+		return
+	}
+	if q.Has("request_uri") {
+		fail("request_uri_not_supported", "request_uri parameter is not supported", &state)
+		return
+	}
 	challenge, _ := httpx.One(q, "code_challenge")
 	method, _ := httpx.One(q, "code_challenge_method")
 	if method != "S256" || !oidc.Unreserved.MatchString(challenge) {
@@ -273,7 +281,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	username, _ := httpx.One(r.PostForm, "username")
 	password, _ := httpx.One(r.PostForm, "password")
-	if !(oidc.Eq(username, s.User) && oidc.Eq(password, s.Password)) {
+	userOK := oidc.Eq(username, s.User)
+	passOK := oidc.Eq(password, s.Password)
+	if !userOK || !passOK {
 		s.loginForm(w, r, txID, true)
 		return
 	}
@@ -286,9 +296,16 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	sid := oidc.RandomToken()
 	s.mu.Lock()
+	t := s.tx[txID]
+	if t == nil || s.now().After(t.Expires) {
+		delete(s.tx, txID)
+		s.mu.Unlock()
+		httpx.Write(w, http.StatusBadRequest, "text/plain; charset=utf-8", []byte("csrf check failed\n"), nil)
+		return
+	}
 	s.sessions[sid] = &session{Sub: Sub, AuthTime: now}
-	s.tx[txID].Sub = Sub
-	s.tx[txID].AuthTime = now
+	t.Sub = Sub
+	t.AuthTime = now
 	s.mu.Unlock()
 	s.consentForm(w, r, txID, &sid)
 }
@@ -311,16 +328,23 @@ func (s *Server) consent(w http.ResponseWriter, r *http.Request) {
 	decision, _ := httpx.One(r.PostForm, "decision")
 	s.mu.Lock()
 	t := s.tx[txID]
+	if t == nil || s.now().After(t.Expires) {
+		delete(s.tx, txID)
+		s.mu.Unlock()
+		httpx.Write(w, http.StatusBadRequest, "text/plain; charset=utf-8", []byte("csrf check failed\n"), nil)
+		return
+	}
+	state := t.State
+	sub := t.Sub
 	s.mu.Unlock()
 	if decision == "deny" {
 		s.mu.Lock()
 		delete(s.tx, txID)
 		s.mu.Unlock()
-		st := t.State
-		s.redirectError(w, "access_denied", "the user denied the request", &st)
+		s.redirectError(w, "access_denied", "the user denied the request", &state)
 		return
 	}
-	if decision != "allow" || t.Sub == "" {
+	if decision != "allow" || sub == "" {
 		httpx.Write(w, http.StatusBadRequest, "text/plain; charset=utf-8", []byte("consent requires an authenticated transaction\n"), nil)
 		return
 	}
@@ -330,19 +354,31 @@ func (s *Server) consent(w http.ResponseWriter, r *http.Request) {
 func (s *Server) continueAuth(w http.ResponseWriter, r *http.Request, txID string) {
 	s.mu.Lock()
 	t := s.tx[txID]
+	if t == nil {
+		s.mu.Unlock()
+		httpx.Write(w, http.StatusBadRequest, "text/plain; charset=utf-8", []byte("unknown client or redirect_uri\n"), nil)
+		return
+	}
 	cookies := httpx.Cookies(r)
 	sess := s.sessions[cookies["op_session"]]
+	prompt := append([]string(nil), t.Prompt...)
+	var maxAge *int
+	if t.MaxAge != nil {
+		v := *t.MaxAge
+		maxAge = &v
+	}
+	state := t.State
 	s.mu.Unlock()
 
 	now := s.now().Unix()
-	needsLogin := sess == nil || contains(t.Prompt, "login")
-	if sess != nil && t.MaxAge != nil {
+	needsLogin := sess == nil || contains(prompt, "login")
+	if sess != nil && maxAge != nil {
 		age := now - sess.AuthTime
-		if *t.MaxAge == 0 || age > int64(*t.MaxAge) {
+		if *maxAge == 0 || age > int64(*maxAge) {
 			needsLogin = true
 		}
 	}
-	if contains(t.Prompt, "none") {
+	if contains(prompt, "none") {
 		errCode := "login_required"
 		if !needsLogin {
 			errCode = "consent_required"
@@ -350,8 +386,7 @@ func (s *Server) continueAuth(w http.ResponseWriter, r *http.Request, txID strin
 		s.mu.Lock()
 		delete(s.tx, txID)
 		s.mu.Unlock()
-		st := t.State
-		s.redirectError(w, errCode, errCode, &st)
+		s.redirectError(w, errCode, errCode, &state)
 		return
 	}
 	if needsLogin {
@@ -359,6 +394,12 @@ func (s *Server) continueAuth(w http.ResponseWriter, r *http.Request, txID strin
 		return
 	}
 	s.mu.Lock()
+	t = s.tx[txID]
+	if t == nil || sess == nil {
+		s.mu.Unlock()
+		httpx.Write(w, http.StatusBadRequest, "text/plain; charset=utf-8", []byte("unknown client or redirect_uri\n"), nil)
+		return
+	}
 	t.Sub = sess.Sub
 	t.AuthTime = sess.AuthTime
 	s.mu.Unlock()
@@ -368,6 +409,11 @@ func (s *Server) continueAuth(w http.ResponseWriter, r *http.Request, txID strin
 func (s *Server) issueCode(w http.ResponseWriter, txID string) {
 	s.mu.Lock()
 	t := s.tx[txID]
+	if t == nil {
+		s.mu.Unlock()
+		httpx.Write(w, http.StatusBadRequest, "text/plain; charset=utf-8", []byte("consent requires an authenticated transaction\n"), nil)
+		return
+	}
 	delete(s.tx, txID)
 	code := oidc.RandomToken()
 	s.codes[oidc.SHA256Hex(code)] = &codeRec{
@@ -381,9 +427,12 @@ func (s *Server) issueCode(w http.ResponseWriter, txID string) {
 		CodeChallengeMethod: t.CodeChallengeMethod,
 		Expires:             s.now().Add(CodeTTL),
 	}
+	redirectURI := t.RedirectURI
+	state := t.State
+	sub := t.Sub
 	s.mu.Unlock()
-	loc := t.RedirectURI + "?" + url.Values{"code": {code}, "state": {t.State}}.Encode()
-	log.Printf("op: issued code for sub=%s", t.Sub)
+	loc := redirectURI + "?" + url.Values{"code": {code}, "state": {state}}.Encode()
+	log.Printf("op: issued code for sub=%s", sub)
 	httpx.Redirect(w, loc)
 }
 
@@ -397,7 +446,12 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, secret, ok := basicAuth(r.Header.Get("Authorization"))
-	if !ok || id != ClientID || !oidc.Eq(secret, s.ClientSecret) {
+	if !ok {
+		id, secret = "", ""
+	}
+	idOK := oidc.Eq(id, ClientID)
+	secretOK := oidc.Eq(secret, s.ClientSecret)
+	if !ok || !idOK || !secretOK {
 		oauthError(w, http.StatusUnauthorized, "invalid_client", true)
 		return
 	}
@@ -594,9 +648,16 @@ func (s *Server) consentForm(w http.ResponseWriter, r *http.Request, txID string
 	httpx.FrameHeaders(w)
 	s.mu.Lock()
 	t := s.tx[txID]
+	if t == nil {
+		s.mu.Unlock()
+		httpx.Write(w, http.StatusBadRequest, "text/plain; charset=utf-8", []byte("csrf check failed\n"), nil)
+		return
+	}
+	clientID := t.ClientID
+	redirectURI := t.RedirectURI
 	s.mu.Unlock()
 	host := ""
-	if u, err := url.Parse(t.RedirectURI); err == nil {
+	if u, err := url.Parse(redirectURI); err == nil {
 		host = u.Host
 	}
 	body := fmt.Sprintf(`<!doctype html>
@@ -612,7 +673,7 @@ func (s *Server) consentForm(w http.ResponseWriter, r *http.Request, txID string
 <button name="decision" value="deny" type="submit">Deny</button>
 </form>
 </body></html>
-`, httpx.EscapeHTML(t.ClientID), httpx.EscapeHTML(host), s.Issuer, httpx.EscapeHTML(txID), httpx.EscapeHTML(csrf))
+`, httpx.EscapeHTML(clientID), httpx.EscapeHTML(host), s.Issuer, httpx.EscapeHTML(txID), httpx.EscapeHTML(csrf))
 	httpx.Write(w, http.StatusOK, "text/html; charset=utf-8", []byte(body), nil)
 }
 
@@ -639,6 +700,9 @@ func parseMaxAge(value string) (*int, bool) {
 	if value == "" {
 		return nil, true
 	}
+	if len(value) > 10 {
+		return nil, false
+	}
 	for _, c := range value {
 		if c < '0' || c > '9' {
 			return nil, false
@@ -646,7 +710,11 @@ func parseMaxAge(value string) (*int, bool) {
 	}
 	n := 0
 	for _, c := range value {
-		n = n*10 + int(c-'0')
+		digit := int(c - '0')
+		if n > (int(^uint(0)>>1)-digit)/10 {
+			return nil, false
+		}
+		n = n*10 + digit
 	}
 	return &n, true
 }

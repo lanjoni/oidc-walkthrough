@@ -338,6 +338,16 @@ func TestIDTokenRejectsEachCheck(t *testing.T) {
 			},
 			access: access, rec: rec,
 		},
+		{
+			name:  "wrong azp",
+			check: "azp",
+			token: func() string {
+				c := copyClaims(base)
+				c["azp"] = "other-client"
+				return sign(c)
+			},
+			access: access, rec: rec,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

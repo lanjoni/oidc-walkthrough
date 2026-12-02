@@ -26,11 +26,9 @@ func One(values url.Values, name string) (string, bool) {
 }
 
 func Write(w http.ResponseWriter, status int, contentType string, body []byte, extra http.Header) {
-	if extra != nil {
-		for k, vs := range extra {
-			for _, v := range vs {
-				w.Header().Add(k, v)
-			}
+	for k, vs := range extra {
+		for _, v := range vs {
+			w.Header().Add(k, v)
 		}
 	}
 	if w.Header().Get("Cache-Control") == "" {
