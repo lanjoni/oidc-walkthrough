@@ -93,7 +93,7 @@ Decryption (Core 3.1.3.7 step 1) does not apply. This OP does not encrypt ID tok
 
 ## What the RP does with a token that passed
 
-It records a session for (`iss`, `sub`) and deletes the login transaction, including the nonce and the verifier. The session lifetime is the RP's own, 8 hours in this toy. It is not extended by presenting the same ID token again, because the nonce is gone.
+It records a session for (`iss`, `sub`) and deletes the login transaction, including the nonce and the verifier. The session lifetime is the RP's own: until the RP process exits, in this toy. It is not extended by presenting the same ID token again, because the nonce is gone.
 
 The ID token is not put in a cookie, not sent to UserInfo, and not sent to any other API. Chapter 07.
 

@@ -86,12 +86,13 @@ OP, server side, in memory is enough for the toy:
 
 | Record | Contents | Lifetime |
 | --- | --- | --- |
-| Authorization transaction | `client_id`, `redirect_uri`, scope, `state`, `nonce`, `code_challenge`, `code_challenge_method`, form CSRF token | Until consent, or a few minutes |
-| OP browser session | session id cookie, `sub`, `auth_time` | This toy: 8 hours. Implementation choice. Not an OIDC parameter. |
+| Authorization transaction | `client_id`, `redirect_uri`, scope, `state`, `nonce`, `code_challenge`, `code_challenge_method` | Until consent, or `TxTTL` (5 minutes) |
+| Form CSRF | CSRF secret keyed by the `op_form` cookie, separate from the authorization transaction | Rotated each time a login or consent form is rendered |
+| OP browser session | session id cookie, `sub`, `auth_time` | Until the OP process exits. Implementation choice. Not an OIDC parameter. |
 | Authorization code | SHA-256 of the code, `client_id`, `redirect_uri`, `sub`, scope, `nonce`, `auth_time`, `code_challenge`, `code_challenge_method`, expiry, used flag, hash of the access token issued from it | 60 seconds. RFC 6749 section 4.1.2 recommends a maximum of 10 minutes. |
 | Access token | SHA-256 of the token, `sub`, `client_id`, scope, expiry | `expires_in` of 3600 seconds, the number in Core's non-normative token response. Implementation choice. |
 
-The code and the access token are stored as hashes. The comparison is constant-time. The raw values exist in the HTTP response that issues them and nowhere else.
+The code and the access token are stored as hashes and looked up by hash. Client secret, password, `state`, `nonce`, PKCE, and similar string equality checks use `oidc.Eq` (SHA-256 then constant-time compare). The raw code and access token exist in the HTTP response that issues them and nowhere else in OP storage.
 
 RP, server side, one transaction per login, keyed by an `HttpOnly` `Secure` `SameSite=Lax` session cookie:
 
@@ -99,13 +100,12 @@ RP, server side, one transaction per login, keyed by an `HttpOnly` `Secure` `Sam
 | --- | --- |
 | `state` | Compared to the callback before the token request |
 | `nonce` | Compared to the ID token before a session is created |
-| `code_verifier` | Sent once, to the token endpoint. Never put on a URL. |
+| `code_verifier` | Sent once, to the token endpoint. Never put on a URL. The RP derives `code_challenge` from it when building the authorization request; the challenge itself is not stored on the RP. |
 | `issuer` | The issuer this browser was sent to. Compared to `iss`. |
-| `code_challenge` | Not sent back. Stored only so a log of the transaction shows the binding. The OP is the side that checks it. |
 
 The cookie value is a session id. The fields above stay on the server. Core section 15.5.2 describes an alternative for `nonce`: store a random cookie value and send a hash of it as `nonce`. This toy stores the nonce server-side and sends the nonce itself, which is the same construction with the browser holding less.
 
-After the ID token validates, the transaction record is deleted and replaced by an RP session: `iss`, `sub`, and the session's own expiry. This toy's RP session lasts 8 hours. That number is not `exp`. Core section 2 says the ID token expiration is unrelated to the lifetime of the authenticated session between the RP and the OP.
+After the ID token validates, the transaction record is deleted and replaced by an RP session: `iss`, `sub`, and any UserInfo claims that survived the `sub` check. This toy's RP session lasts until the RP process exits. That lifetime is not `exp`. Core section 2 says the ID token expiration is unrelated to the lifetime of the authenticated session between the RP and the OP.
 
 ## ID token the OP mints
 

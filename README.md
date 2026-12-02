@@ -133,9 +133,9 @@ go test -race ./...
 
 | Package | What it covers |
 | --- | --- |
-| `internal/oidc` | PKCE / `at_hash` vectors; JWT sign/verify round trip; tampered payload/signature; wrong key; `alg` none / unexpected; ID token claim rejects (`iss`, `aud`, missing `aud`, `exp`, future `iat`, `nonce`, `at_hash`) |
-| `internal/op` | Discovery fields; `/authorize` rejects; `/token` rejects (secret, verifier, reuse, expiry, `redirect_uri`, other client); JWKS publishes the signing key; `/userinfo` auth + `sub` |
-| `internal/rp` | Callback rejects missing/wrong `state`; ID token check failures; UserInfo `sub` mismatch discarded |
+| `internal/oidc` | PKCE / `at_hash` vectors; JWT sign/verify round trip; tampered payload/signature; wrong key; `alg` none / unexpected; ID token claim rejects (`iss`, `aud`, missing `aud`, `exp`, future `iat`, `nonce`, `azp`, `at_hash`) |
+| `internal/op` | Discovery fields; `/authorize` rejects (including `request` / `request_uri`); `/token` rejects (secret, client id, verifier, reuse+revoke, expiry, `redirect_uri`, other client); JWKS publishes the signing key; `/userinfo` auth + `sub` |
+| `internal/rp` | Callback rejects missing/wrong `state`; ID token check failures (including `azp`); UserInfo `sub` mismatch discarded |
 | `internal/e2e` | Full authorization-code + PKCE login over `httptest` (same path as `cmd/e2e`) |
 
 Not in the toy: dynamic client registration, refresh tokens, logout, session management, request objects, encrypted ID tokens, pairwise subjects, implicit, hybrid, or a user directory. Chapter 11 is the same protocol pointed at an OP you run yourself.

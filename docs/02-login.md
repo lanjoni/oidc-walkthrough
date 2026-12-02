@@ -67,7 +67,7 @@ The Go processes omit `Secure`, because they listen on `http://127.0.0.1`. See c
 
 Wrong password: the form is shown again. The OP does not redirect to the RP, and does not issue a code. A deny happens on the consent screen, not here.
 
-Password check: constant-time comparison with `TOY_PASSWORD` when the username is `jane`. Any other username is a failed login. The failure response is the form again, the same response as a wrong password. This is one configured user, not a directory. The username is not a secret; it is written in chapter 00.
+Password check: both the posted username and password are compared with `oidc.Eq` against `TOY_USER` and `TOY_PASSWORD` (no short-circuit on the username). Either mismatch is a failed login. The failure response is the form again, the same response for a wrong username or a wrong password. This is one configured user, not a directory. The username is not a secret; it is written in chapter 00.
 
 ## Consent
 
