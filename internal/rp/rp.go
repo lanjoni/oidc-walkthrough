@@ -55,9 +55,9 @@ type Server struct {
 	RedirectURI  string
 	Now          func() time.Time
 
-	mu                   sync.Mutex
-	records              map[string]*record
-	keys                 []keyEntry
+	mu                    sync.Mutex
+	records               map[string]*record
+	keys                  []keyEntry
 	authorizationEndpoint string
 	tokenEndpoint         string
 	userinfoEndpoint      string

@@ -1,5 +1,7 @@
 # OIDC walkthrough
 
+[![test](https://github.com/lanjoni/oidc-walkthrough/actions/workflows/test.yml/badge.svg)](https://github.com/lanjoni/oidc-walkthrough/actions/workflows/test.yml)
+
 A spec of one small OpenID Connect implementation, and a small runnable implementation of that spec. It is not a production identity provider.
 
 The implementation is one confidential client (the relying party) and one toy OpenID Provider. They speak the authorization code flow with PKCE, S256 only. Implicit and hybrid are out of scope. The chapters are the spec. `cmd/` and `internal/` are that spec running on localhost.

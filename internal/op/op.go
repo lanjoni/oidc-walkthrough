@@ -30,17 +30,17 @@ import (
 )
 
 const (
-	Host           = "127.0.0.1"
-	Port           = 8080
-	Issuer         = "http://127.0.0.1:8080"
-	ClientID       = "walkthrough-rp"
-	Sub            = "248289761001"
-	Name           = "Jane Doe"
-	Email          = "janedoe@example.com"
-	CodeTTL        = 60 * time.Second
-	AccessTTL      = 3600 * time.Second
-	IDTokenTTL     = 600 * time.Second
-	TxTTL          = 300 * time.Second
+	Host       = "127.0.0.1"
+	Port       = 8080
+	Issuer     = "http://127.0.0.1:8080"
+	ClientID   = "walkthrough-rp"
+	Sub        = "248289761001"
+	Name       = "Jane Doe"
+	Email      = "janedoe@example.com"
+	CodeTTL    = 60 * time.Second
+	AccessTTL  = 3600 * time.Second
+	IDTokenTTL = 600 * time.Second
+	TxTTL      = 300 * time.Second
 )
 
 type Server struct {
@@ -98,10 +98,10 @@ type codeRec struct {
 }
 
 type accessRec struct {
-	Sub       string
-	ClientID  string
-	Scope     []string
-	Expires   time.Time
+	Sub      string
+	ClientID string
+	Scope    []string
+	Expires  time.Time
 }
 
 func New(issuer, user, password, clientSecret, redirectURI string) (*Server, error) {
