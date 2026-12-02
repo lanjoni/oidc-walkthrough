@@ -98,7 +98,7 @@ Cache-Control: no-store
 {"error": "invalid_grant"}
 ```
 
-Codes this endpoint uses: `invalid_request`, `invalid_client`, `invalid_grant`, `unauthorized_client`, `unsupported_grant_type`. `invalid_scope` does not arise here; the scope was fixed when the code was issued.
+Codes this endpoint uses: `invalid_request`, `invalid_client`, `invalid_grant`, `unsupported_grant_type`. `unauthorized_client` and `invalid_scope` do not arise here; the client is fixed at registration and the scope was fixed when the code was issued.
 
 The RP, on any status other than 200 or any body without both `access_token` and `id_token`, discards the body and does not create a session. It then validates the ID token (chapter 05) before it reads `sub` out of it and before it calls UserInfo.
 

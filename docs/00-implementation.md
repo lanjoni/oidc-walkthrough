@@ -46,7 +46,7 @@ Registration is a row the OP is configured with at startup. There is no registra
 
 The RP is configured with the issuer URL, `client_id`, `client_secret`, and `redirect_uri`. It is not configured with the authorization, token, UserInfo, or JWKS URLs. Those come from the discovery document, after the issuer check in chapter 09.
 
-Environment variables, read at startup, refused if empty: the OP takes `TOY_USER`, `TOY_PASSWORD`, `TOY_CLIENT_SECRET`. The RP takes `OP_ISSUER`, `CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI`. Nothing in this list has a default written down in the repo.
+Environment variables, read at startup, refused if empty: the OP takes `TOY_USER`, `TOY_PASSWORD`, `TOY_CLIENT_SECRET`, `REDIRECT_URI`. The RP takes `OP_ISSUER`, `CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI`. Nothing in this list has a default written down in the repo.
 
 ## The one user
 
@@ -73,6 +73,7 @@ The password is compared with the environment value because this toy has one ope
 | ID token signature | For the code flow, because the ID token arrives on the TLS connection to the token endpoint, the client MAY treat that TLS server authentication as covering `iss` and skip the JWS check (Core 3.1.3.7 step 6). Every other delivery requires the signature. | The RP always verifies RS256 against `jwks_uri`. The token is useless the moment it is stored or handed to another component if the signature was never checked. |
 | `alg` = `none` | Permitted for the code flow only when the client registered `none` (Core section 2, Discovery section 3). | Not registered. Rejected. |
 | Signing alg | `RS256` MUST be in `id_token_signing_alg_values_supported`. The client SHOULD require `RS256` or the alg it registered. | RS256 only. |
+| Authorization endpoint method | Core 3.1.2.1 allows GET and POST. | GET only. |
 | Access token format | Unspecified. | Opaque. Deliberately not a JWT, so it cannot be confused with the ID token. |
 | Refresh token | Optional in the token response. | Not issued. |
 | UserInfo response | JSON, or a JWT if signing was registered. | JSON object. `application/json`. |
@@ -94,7 +95,7 @@ OP, server side, in memory is enough for the toy:
 
 The code and the access token are stored as hashes and looked up by hash. Client secret, password, `state`, `nonce`, PKCE, and similar string equality checks use `oidc.Eq` (SHA-256 then constant-time compare). The raw code and access token exist in the HTTP response that issues them and nowhere else in OP storage.
 
-RP, server side, one transaction per login, keyed by an `HttpOnly` `Secure` `SameSite=Lax` session cookie:
+RP, server side, one transaction per login, keyed by an `HttpOnly` `SameSite=Lax` session cookie (`Secure` in the https design; omitted on the http://127.0.0.1 binding, same as chapter 02):
 
 | Field | Why it is here |
 | --- | --- |

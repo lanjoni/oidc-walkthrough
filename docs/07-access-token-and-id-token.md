@@ -9,7 +9,7 @@ The token response contains two credentials that answer two different questions.
 | Question it answers | Who authenticated, at which OP, for which client, at what time? | May this client call this resource server, for the grant the user approved? |
 | Spec | Core section 2. A JWT. | RFC 6749 section 1.4. Format unspecified. OIDC does not make it a JWT. |
 | Audience | The RP. `aud` contains `client_id`. | The resource server that will receive it. In this toy, the UserInfo endpoint. Not the RP. |
-| Who validates it | The RP, with the OP's signing keys. | The resource server, by looking it up (this toy) or by validating it under that server's own rules. The RP does not validate an opaque access token beyond `at_hash` and `expires_in`. |
+| Who validates it | The RP, with the OP's signing keys. | The resource server, by looking it up (this toy) or by validating it under that server's own rules. The RP checks `at_hash` against the access token string; it does not interpret `expires_in`. Lifetime is enforced when the OP's UserInfo looks the token up. |
 | How it is presented | It stays at the RP. It is the input to creating a session. | `Authorization: Bearer`, to UserInfo. RFC 6750. |
 | Lifetime in this toy | `exp`, 600 seconds | `expires_in`, 3600 seconds |
 | Reuse | One login. The nonce binds it to one transaction. | Until it expires, against the resource it was issued for, or until the OP revokes it because the code was replayed. |

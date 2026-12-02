@@ -71,7 +71,7 @@ at_hash = BASE64URL( SHA-256(ASCII(access_token))[:16] )
 
 For `access_token` = `SlAV32hkKG` the result is `rXH7QWVTZnXYCou_6Vdpfg`.
 
-The RP computes that over the `access_token` in the same token response and compares it to the claim. A mismatch means the access token and the ID token are not one response. The RP discards both. Core 3.1.3.8 says the client MAY do this check on the code flow. This client does it on every response, and rejects the response when the claim is absent, because this profile's OP always sends it. A client pointed at a real OP in chapter 11 must accept a missing `at_hash`: the claim is optional in the spec, and an OP that omits it is conformant. The check, when the claim is present, stays.
+The RP computes that over the `access_token` in the same token response and compares it to the claim. A mismatch means the access token and the ID token are not one response. The RP discards both. Core 3.1.3.8 says the client MAY do this check on the code flow. This client does it on every response, and rejects the response when the claim is absent, because this profile's OP always sends it. Chapter 11 notes that a conformant OP may omit `at_hash` on the code flow; pointing this RP at such an OP would require relaxing `CheckAtHash` first. The check, when the claim is present, stays.
 
 ## Validation order
 

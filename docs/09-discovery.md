@@ -64,7 +64,7 @@ Every URL in the document is `https` and has no credentials embedded in it. The 
 
 ## What the RP caches
 
-The document, for the cache lifetime the response declares, or for a short lifetime this client picks if the response declares none. A new login after the cache expires fetches the document again. The `issuer` check is repeated on every fetch. The RP does not cache a document that failed the check.
+This RP fetches discovery once at process startup (`rp.New`) and keeps the endpoints and the first JWKS load in memory for the life of the process. It does not re-fetch the document on a later login. The `issuer` check runs on that startup fetch; a document that fails the check aborts startup. JWKS may still be refetched once on an unknown `kid` (chapter 06). A production client would honor `Cache-Control` and refresh; this toy does not.
 
 `jwks_uri` from this document is the only JWKS URL chapter 06 fetches, for this issuer.
 

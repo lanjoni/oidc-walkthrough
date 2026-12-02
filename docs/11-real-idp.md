@@ -4,9 +4,9 @@ Previous: [10 What breaks](10-what-breaks.md) · next: [12 JWT-SVID](12-spiffe.m
 
 The client from the earlier chapters is already an OIDC client. Pointing it at another OP is a configuration change: a new issuer URL, a `client_id` and secret registered at that OP, and a redirect URI that OP has stored byte for byte. The client still fetches discovery, still requires `code` plus S256, and still runs the chapter 05 checks. It does not grow a second code path full of vendor conditionals.
 
-Two things in this chapter are deliberately different from the toy, because the spec requires the client to tolerate them:
+Two things change when the issuer is not the toy:
 
-- `at_hash` is optional on the code flow. Against a real OP the client checks `at_hash` when it is present and accepts a token that omits it. The toy OP never omits it. Chapter 05 says this.
+- `at_hash` is optional on the code flow (Core 3.1.3.6). This RP still requires it today (`CheckAtHash`), matching the toy OP which always sends it. Against an OP that omits the claim, relax that check to "verify when present" before you point the client there. Chapter 05.
 - `azp`, extra claims, and a JWT-formatted access token show up. Unknown claims are ignored (Core section 2). The access token is still not validated as an ID token (chapter 07). If `azp` is present it must equal `client_id`.
 
 No client secret for a public provider belongs in this repository. Register the client in the provider's console, put the secret in the RP's environment, and leave it there.
@@ -62,7 +62,7 @@ Google's own OpenID Connect documentation is the authority for the two places th
 
 - They mark `nonce` required on the authentication request. This client already sends it.
 - They tell the RP to accept `iss` of `https://accounts.google.com` or `accounts.google.com`. Core requires `iss` to equal the issuer identifier, which in their discovery document is the `https` URL. A strict compare against only the discovery value rejects a token that uses the bare host. Accept the second value only for this issuer, because Google's validation instructions say to, not because issuer comparison is fuzzy in general.
-- Their server-flow documentation says `at_hash` is always present when the ID token is issued together with an access token. The client still treats a missing `at_hash` as legal, and checks it when it is there.
+- Their server-flow documentation says `at_hash` is always present when the ID token is issued together with an access token. That matches this RP's current required check. An OP that omits `at_hash` would still be Core-conformant on the code flow; this client would need the chapter-05 relaxation first.
 - Their discovery document lists `client_secret_basic` and `client_secret_post`. Either satisfies a confidential client. This client keeps using Basic. Their sample code shows the secret in the POST body; that is `client_secret_post`, and it is not a reason to stop sending Basic.
 - `code_challenge_methods_supported` includes `plain` and `S256`. This client keeps sending S256 and would refuse to fall back to `plain`.
 
