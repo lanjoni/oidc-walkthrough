@@ -2,7 +2,7 @@
 
 A spec of one small OpenID Connect implementation, and a small runnable implementation of that spec. It is not a production identity provider.
 
-The implementation is one confidential client (the relying party) and one toy OpenID Provider. They speak the authorization code flow with PKCE, S256 only. Implicit and hybrid are out of scope. The chapters are the spec. `toy/` is that spec running on localhost.
+The implementation is one confidential client (the relying party) and one toy OpenID Provider. They speak the authorization code flow with PKCE, S256 only. Implicit and hybrid are out of scope. The chapters are the spec. `cmd/` and `internal/` are that spec running on localhost.
 
 ## How to read this
 
@@ -28,7 +28,7 @@ Words in RFC 2119 (`MUST`, `SHOULD`, `MAY`) mean the requirement level of the ci
 
 Example hostnames (`op.example`, `rp.example`) and example parameter values are illustrations. They are not credentials. Entropy requirements in the chapters override the short example strings.
 
-`reference/pkce_and_at_hash.py` is a stdlib illustration of the S256 challenge (RFC 7636 appendix B) and of `at_hash`. It does not verify signatures and it is not a server. Run it with `python reference/pkce_and_at_hash.py`.
+`internal/oidc` holds the S256 challenge (RFC 7636 appendix B), `at_hash`, the JOSE header rules, and the claim comparisons. Signature verification is next to them in `jwt.go`. Run `go test ./internal/oidc` for the vectors.
 
 ## The four roles
 
@@ -84,29 +84,28 @@ The login form and the consent form are between the browser and the OP. They are
 
 ## Runnable implementation
 
-Read the chapters first. Then read the code next to the chapter it implements. The language is Python: the S256 and `at_hash` checks in `reference/pkce_and_at_hash.py` are already Python, and the HTTP and the JWT stay in a few files you can read against the chapters. `cryptography` is used for RS256 and nothing else.
+Read the chapters first. Then read the code next to the chapter it implements. The language is Go, standard library only (`net/http`, `crypto/rsa`, `crypto/sha256`, `encoding/json`). No third-party JWT library: RS256 is signed and verified with `rsa.SignPKCS1v15` / `VerifyPKCS1v15` so the compact JWS construction stays visible.
 
 | Code | Chapter |
 | --- | --- |
-| `toy/op.py` discovery | [09](docs/09-discovery.md) |
-| `toy/op.py` `/authorize` | [01](docs/01-authorization-request.md) |
-| `toy/op.py` `/login`, `/consent` | [02](docs/02-login.md) |
-| `toy/op.py` code redirect | [03](docs/03-authorization-code.md) |
-| `toy/op.py` `/token` | [04](docs/04-token-endpoint.md) |
-| `toy/op.py` claims, `toy/jwt.py` signature | [05](docs/05-id-token.md), [06](docs/06-jwks.md) |
-| `toy/op.py` `/userinfo` | [08](docs/08-userinfo.md) |
-| `toy/rp.py` `/login` | [01](docs/01-authorization-request.md) |
-| `toy/rp.py` `/callback` state, then token POST | [03](docs/03-authorization-code.md), [04](docs/04-token-endpoint.md) |
-| `toy/rp.py` ID token checks | [05](docs/05-id-token.md), [06](docs/06-jwks.md) |
-| `toy/rp.py` UserInfo | [07](docs/07-access-token-and-id-token.md), [08](docs/08-userinfo.md) |
+| `internal/op` discovery | [09](docs/09-discovery.md) |
+| `internal/op` `/authorize` | [01](docs/01-authorization-request.md) |
+| `internal/op` `/login`, `/consent` | [02](docs/02-login.md) |
+| `internal/op` code redirect | [03](docs/03-authorization-code.md) |
+| `internal/op` `/token` | [04](docs/04-token-endpoint.md) |
+| `internal/op` claims, `internal/oidc` JWT | [05](docs/05-id-token.md), [06](docs/06-jwks.md) |
+| `internal/op` `/userinfo` | [08](docs/08-userinfo.md) |
+| `internal/rp` `/login` | [01](docs/01-authorization-request.md) |
+| `internal/rp` `/callback` state, then token POST | [03](docs/03-authorization-code.md), [04](docs/04-token-endpoint.md) |
+| `internal/rp` ID token checks | [05](docs/05-id-token.md), [06](docs/06-jwks.md) |
+| `internal/rp` UserInfo | [07](docs/07-access-token-and-id-token.md), [08](docs/08-userinfo.md) |
 
 The processes bind `http://127.0.0.1` (OP `:8080`, RP `:8081`). Core section 2 requires an `https` issuer. This issuer is not that value. It exists so the flow starts without a certificate. [Chapter 00](docs/00-implementation.md) records the deviation. The chapters keep `https://op.example`. The `Secure` cookie flag is omitted for the same reason: a browser will not store it on an `http` origin. Cookie names differ (`op_session`, `op_form`, `rp_session`) because a browser does not scope cookies by port, and both processes share `127.0.0.1`.
 
 The signing key is generated in memory when the OP starts. It is not written to disk. The password and the client secret come from the environment. They are not in this repository.
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+# Go 1.22+
 export TOY_USER=jane
 export TOY_PASSWORD='choose-a-password'
 export TOY_CLIENT_SECRET='choose-a-secret'
@@ -116,9 +115,9 @@ export CLIENT_SECRET="$TOY_CLIENT_SECRET"
 export REDIRECT_URI=http://127.0.0.1:8081/callback
 ```
 
-Terminal A: `python -m toy.op`. Terminal B: `python -m toy.rp`. Open `http://127.0.0.1:8081/login`, sign in as `jane` with `TOY_PASSWORD`, and allow the consent screen. The RP page shows `sub` `248289761001` after it has checked the ID token and called UserInfo. Each process logs the hop (`op: issued code`, `op: token ok`, `rp: accepted`).
+Terminal A: `go run ./cmd/op`. Terminal B: `go run ./cmd/rp`. Open `http://127.0.0.1:8081/login`, sign in as `jane` with `TOY_PASSWORD`, and allow the consent screen. The RP page shows `sub` `248289761001` after it has checked the ID token and called UserInfo. Each process logs the hop (`op: issued code`, `op: token ok`, `rp: accepted`).
 
-`python -m toy.e2e` starts both, generates a password and a client secret for that run, and performs one login. A wrong `code_verifier` is rejected with `invalid_grant` before the RP redeems the code. A tampered signature is rejected by the same verifier the RP uses.
+`go run ./cmd/e2e` starts both, generates a password and a client secret for that run, and performs one login. A wrong `code_verifier` is rejected with `invalid_grant` before the RP redeems the code. A tampered signature is rejected by the same verifier the RP uses. `go test ./...` and `go vet ./...` cover the PKCE / `at_hash` / claims vectors.
 
 Not in the toy: dynamic client registration, refresh tokens, logout, session management, request objects, encrypted ID tokens, pairwise subjects, implicit, hybrid, or a user directory. Chapter 11 is the same protocol pointed at an OP you run yourself.
 

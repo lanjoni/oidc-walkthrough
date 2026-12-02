@@ -39,7 +39,7 @@ Claims:
 
 `exp` and `iat` above are illustrations of the shape (Unix seconds, `exp` = `iat` + 600). They are already in the past relative to a clock in 2026, so a client that implements the `exp` check rejects this particular JSON. That is the check working. Core's own non-normative example in section 2 uses `exp` 1311281970 and `iat` 1311280970, which are also in the past. Do not relax `exp` to make a sample token validate.
 
-`at_hash` in the JSON above is the real value for the access token string `SlAV32hkKG` from Core's non-normative token response (section 3.1.3.3), hashed as specified below. `reference/pkce_and_at_hash.py` recomputes it. It is not a claim from that sample token; Core's sample is a different token, and its signature is not reused here.
+`at_hash` in the JSON above is the real value for the access token string `SlAV32hkKG` from Core's non-normative token response (section 3.1.3.3), hashed as specified below. `go test ./internal/oidc` recomputes it. It is not a claim from that sample token; Core's sample is a different token, and its signature is not reused here.
 
 ## Claims
 
@@ -75,7 +75,7 @@ The RP computes that over the `access_token` in the same token response and comp
 
 ## Validation order
 
-The RP does this before creating a session and before calling UserInfo. Failure at any step stops the login and discards both tokens. `reference/pkce_and_at_hash.py` implements the comparisons in steps 2 through 8 and the header rules. It does not implement step 1.
+The RP does this before creating a session and before calling UserInfo. Failure at any step stops the login and discards both tokens. `internal/oidc` implements the comparisons in steps 2 through 8 and the header rules; step 1 (signature) is in `internal/oidc/jwt.go`.
 
 1. Read the header. `alg` is `RS256`. Anything else, including `none`, rejects. Verify the signature with the key from chapter 06. Do not accept a header that contains `jku`, `jwk`, `x5u`, `x5c`, or `crit`.
 2. `iss` equals the expected issuer.

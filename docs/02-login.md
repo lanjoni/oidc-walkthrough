@@ -63,7 +63,7 @@ The OP session cookie, set only after a successful password check:
 | Flags | `HttpOnly`, `Secure`, `SameSite=Lax` |
 | Value | new session id, generated at login. A session id that existed before the password check is not reused. |
 
-The process in `toy/` omits `Secure`, because it listens on `http://127.0.0.1`. See chapter 00. `HttpOnly` and `SameSite=Lax` are set.
+The Go processes omit `Secure`, because they listen on `http://127.0.0.1`. See chapter 00. `HttpOnly` and `SameSite=Lax` are set.
 
 Wrong password: the form is shown again. The OP does not redirect to the RP, and does not issue a code. A deny happens on the consent screen, not here.
 

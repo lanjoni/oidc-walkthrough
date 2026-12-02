@@ -18,7 +18,7 @@ For one login, the RP generates three values and stores them in the server-side 
 
 `code_challenge` is `BASE64URL(SHA256(ASCII(code_verifier)))` with no padding. RFC 7636 section 4.2. A client that can compute SHA-256 MUST use S256. `plain`, which sends the verifier itself as the challenge, is only for a client that cannot. This client can.
 
-The test vector in RFC 7636 appendix B, which `reference/pkce_and_at_hash.py` checks:
+The test vector in RFC 7636 appendix B, which `go test ./internal/oidc` checks:
 
 ```text
 code_verifier = dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk

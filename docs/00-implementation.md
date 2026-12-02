@@ -6,7 +6,7 @@ One confidential server-side RP. One OP. One pre-registered client. One pre-prov
 
 The OP's issuer identifier in the examples is `https://op.example`. The RP's redirect URI is `https://rp.example/callback`. A conformant local process uses those names through local DNS or a hosts file, with TLS. Core section 2 requires `iss` to be an `https` URL with no query and no fragment. A `http://localhost` issuer is not that value. The redirect URI of a confidential client may be `http` (Core section 3.1.2.1); the examples still use `https` so the two sides look like the deployment they are specifying.
 
-The code in `toy/` is this design bound to `http://127.0.0.1` (OP port 8080, RP port 8081) so it starts without a certificate. That issuer is the local-study exception, not a conformant `iss`. The `Secure` cookie flag from chapter 02 is omitted there, because a browser will not store a `Secure` cookie on an `http` origin. `HttpOnly` and `SameSite=Lax` stay. Do not copy the `http` issuer into anything you deploy.
+The Go code under `cmd/` and `internal/` is this design bound to `http://127.0.0.1` (OP port 8080, RP port 8081) so it starts without a certificate. That issuer is the local-study exception, not a conformant `iss`. The `Secure` cookie flag from chapter 02 is omitted there, because a browser will not store a `Secure` cookie on an `http` origin. `HttpOnly` and `SameSite=Lax` stay. Do not copy the `http` issuer into anything you deploy.
 
 ## Parties and endpoints
 
